@@ -1,4 +1,7 @@
-import { forkHostProcess as fork } from "@bb/process-utils";
+import {
+  forkHostProcess as fork,
+  killPortableProcess,
+} from "@bb/process-utils";
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -42,7 +45,9 @@ export function createChildChannel(child: ChildProcess): ChildChannel {
     if (gone) {
       return;
     }
-    child.kill("SIGKILL");
+    // bb-fork(windows): kill the whole tree, not just the watcher child, so the
+    // native watch helpers it started cannot outlive it on Windows.
+    killPortableProcess(child, "SIGKILL");
     markGone();
   }
 
@@ -73,7 +78,7 @@ export function createChildChannel(child: ChildProcess): ChildChannel {
       exitListeners.add(listener);
     },
     kill() {
-      child.kill("SIGKILL");
+      killPortableProcess(child, "SIGKILL");
     },
   };
 }

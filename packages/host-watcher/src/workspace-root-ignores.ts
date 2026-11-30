@@ -20,7 +20,10 @@ const NESTED_REPOSITORY_SEARCH_SKIPPED_NAMES = new Set([
 ]);
 const NESTED_REPOSITORY_SEARCH_MAX_DIRECTORIES = 5_000;
 const REPOSITORY_STATUS_CONCURRENCY = 4;
-const REPOSITORY_STATUS_TIMEOUT_MS = 5_000;
+// bb-fork(windows): `git status --ignored=matching` needs 7-9 s on the 131k-file
+// 1C worktrees this host watches, so a 5 s deadline failed ignore discovery on
+// every start and left the watcher without its ignore list.
+const REPOSITORY_STATUS_TIMEOUT_MS = 30_000;
 const REPOSITORY_STATUS_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 
 interface RepositoryStatusDirectories {

@@ -2,6 +2,7 @@ import {
   forkHostProcess as fork,
   createPluginProcessTempDir,
   ensurePluginProcessDataDir,
+  killPortableProcess,
   sanitizeInheritedChildProcessEnv,
 } from "@bb/process-utils";
 import { operationEnvironment } from "./operation-environment.js";
@@ -554,7 +555,9 @@ export class PluginHostManager {
     this.workers.set(command.pluginId, worker);
     const startTimer = setTimeout(() => {
       failWorker(`host plugin ${command.pluginId} startup timed out`);
-      child.kill("SIGKILL");
+      // bb-fork(windows): a flat kill orphans the worker's git.exe children on
+      // Windows, where TerminateProcess reaches the direct child only.
+      killPortableProcess(child, "SIGKILL");
     }, START_TIMEOUT_MS);
     startTimer.unref?.();
     const forwardOutput = (stream: "stdout" | "stderr", line: string) =>
@@ -612,7 +615,8 @@ export class PluginHostManager {
       if (record.type === "ready") {
         clearTimeout(startTimer);
         failWorker(`host plugin ${worker.pluginId} worker identity mismatch`);
-        worker.child.kill("SIGKILL");
+        // bb-fork(windows): tree kill.
+        killPortableProcess(worker.child, "SIGKILL");
         return;
       }
       if (record.type === "startup-error" && typeof record.error === "string") {
@@ -1010,7 +1014,8 @@ export class PluginHostManager {
         { ...workerLogContext(worker), reason },
         "Force-killing unresponsive host plugin worker",
       );
-      worker.child.kill("SIGKILL");
+      // bb-fork(windows): tree kill.
+      killPortableProcess(worker.child, "SIGKILL");
     }, this.options.workerStopGraceMs ?? CANCEL_GRACE_MS);
     forceTimer.unref?.();
     await worker.closed;
@@ -1208,7 +1213,8 @@ export class PluginHostManager {
           pending.reject(pending.cancellationError ?? error);
           return;
         }
-        worker.child.kill("SIGKILL");
+        // bb-fork(windows): tree kill.
+        killPortableProcess(worker.child, "SIGKILL");
       }, CANCEL_GRACE_MS);
       pending.forceTimer.unref?.();
     }

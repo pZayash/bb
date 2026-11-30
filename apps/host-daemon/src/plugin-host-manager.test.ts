@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostDaemonOnlineRpcCommand } from "@bb/host-daemon-contract";
 import type { WatchPathRootArgs } from "@bb/host-watcher";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PluginHostManager } from "./plugin-host-manager.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -37,6 +37,7 @@ const stringSchema = { "~standard": { validate(value) { return typeof value === 
 let lastPaths;
 let retainedLease;
 let hangOnDispose = false;
+const spawnedChildPids = [];
 const heldEnvironments = new Map();
 export default {
   experimental_apiVersion: 1,
@@ -55,6 +56,7 @@ export default {
     watch: { input: anySchema, output: anySchema },
     retain: { input: anySchema, output: anySchema },
     hangDispose: { input: anySchema, output: anySchema },
+    spawnChild: { input: anySchema, output: anySchema },
   },
   experimental_signals: { changed: { payload: anySchema } },
   handlers: {
@@ -141,6 +143,14 @@ export default {
       }
       return { retained: retainedLease !== undefined, pid: process.pid, bootId };
     },
+    async spawnChild(input) {
+      const { spawn } = await import("node:child_process");
+      const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+      child.unref();
+      spawnedChildPids.push(child.pid);
+      if (input.hangDispose) hangOnDispose = true;
+      return { childPids: spawnedChildPids };
+    },
     hangDispose() {
       hangOnDispose = true;
       return { enabled: true };
@@ -157,6 +167,22 @@ export default {
   },
 };
 `);
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function killIfRunning(pid: number | undefined): void {
+  if (pid === undefined || !isRunning(pid)) return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {}
+}
 
 function callCommand(overrides: Partial<PluginCall> = {}): PluginCall {
   return {
@@ -1043,6 +1069,34 @@ describe("PluginHostManager", () => {
       "Host plugin worker stopped",
     );
   });
+
+  it.runIf(process.platform === "win32")(
+    "ends the worker's own child processes when a forced kill is required",
+    async () => {
+      const manager = await createManager({ workerStopGraceMs: 20 });
+      const command = callCommand({
+        method: "spawnChild",
+        input: { hangDispose: true },
+      });
+      const result = await manager.call(command);
+      const childPids = (result.output as { childPids: number[] }).childPids;
+      expect(childPids).toHaveLength(1);
+      onTestFinished(() => {
+        for (const pid of childPids) killIfRunning(pid);
+      });
+      expect(isRunning(childPids[0] as number)).toBe(true);
+
+      await manager.dispose({
+        type: "plugin.host.dispose",
+        pluginId: command.pluginId,
+        generation: command.generation,
+      });
+
+      await vi.waitFor(() =>
+        expect(isRunning(childPids[0] as number)).toBe(false),
+      );
+    },
+  );
 
   it("forwards typed signals and owns persistent and generation-temp paths", async () => {
     const onSignal = vi.fn();

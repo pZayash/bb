@@ -1,18 +1,22 @@
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { killPortableProcess } from "@bb/process-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createChildChannel } from "../src/parcel-subprocess/fork-channel.js";
+
+vi.mock("@bb/process-utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@bb/process-utils")>()),
+  killPortableProcess: vi.fn(),
+}));
 
 type SendCallback = (error: Error | null) => void;
 
 class FakeChild extends EventEmitter {
   connected = true;
-  killedWith: string | null = null;
   sendCount = 0;
   send: (message: unknown, callback?: SendCallback) => boolean = () => true;
 
-  kill(signal?: string): boolean {
-    this.killedWith = signal ?? "SIGTERM";
+  kill(): boolean {
     return true;
   }
 
@@ -53,13 +57,17 @@ function setup(): {
 }
 
 describe("createChildChannel", () => {
+  beforeEach(() => {
+    vi.mocked(killPortableProcess).mockClear();
+  });
+
   it("swallows a synchronous EPIPE and reports the child as exited", () => {
     const state = setup();
     state.child.failSyncWith(epipe());
 
     expect(() => state.channel.send({ kind: "ping", nonce: 1 })).not.toThrow();
     expect(state.exits).toBe(1);
-    expect(state.child.killedWith).toBe("SIGKILL");
+    expect(killPortableProcess).toHaveBeenCalledWith(state.child, "SIGKILL");
   });
 
   it("treats an asynchronous send failure the same way", () => {
@@ -68,7 +76,7 @@ describe("createChildChannel", () => {
 
     expect(() => state.channel.send({ kind: "ping", nonce: 1 })).not.toThrow();
     expect(state.exits).toBe(1);
-    expect(state.child.killedWith).toBe("SIGKILL");
+    expect(killPortableProcess).toHaveBeenCalledWith(state.child, "SIGKILL");
   });
 
   it("handles a child 'error' event rather than leaving it unhandled", () => {

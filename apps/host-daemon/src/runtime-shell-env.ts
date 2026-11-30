@@ -1,4 +1,7 @@
-import { spawnHostProcess as spawn } from "@bb/process-utils";
+import {
+  killPortableProcess,
+  spawnHostProcess as spawn,
+} from "@bb/process-utils";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import { delimiter, resolve, win32 } from "node:path";
@@ -184,13 +187,15 @@ function defaultSpawnUserShellEnv(
         return;
       }
       forceKillTimeout = setTimeout(() => {
-        child.kill("SIGKILL");
+        killPortableProcess(child, "SIGKILL");
       }, USER_SHELL_ENV_FORCE_KILL_AFTER_MS);
       forceKillTimeout.unref();
     }
 
     function terminateChild(): void {
-      child.kill("SIGTERM");
+      // bb-fork(windows): a login shell can start children (rc autostart); a flat
+      // kill would leave them running on Windows.
+      killPortableProcess(child, "SIGTERM");
       forceKillChildAfterDelay();
     }
 
