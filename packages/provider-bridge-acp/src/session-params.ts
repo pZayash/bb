@@ -272,7 +272,7 @@ function buildAcpModelSelection(
           };
     return {
       ...modelSelection,
-      ...(parameterizedModelPicker && options.serviceTier !== undefined
+      ...(options.serviceTier !== undefined
         ? { serviceTier: options.serviceTier }
         : {}),
     };
