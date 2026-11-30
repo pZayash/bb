@@ -22,6 +22,8 @@ import {
 import { resolveAcpDialect } from "./dialect.js";
 import type { AcpDialect } from "./dialect.js";
 import { ACP_TOOL_PAYLOAD_MAX_CHARS } from "./tool-classification.js";
+// bb-fork(windows): keep POSIX session-cwd expectations POSIX on Windows.
+import { resolveAcpToolCallPath } from "./tool-call-operation.js";
 import type { AcpToolCallUpdateEvent } from "./wire.js";
 
 const THREAD_ID = "t-acp-translation";
@@ -1875,7 +1877,7 @@ describe("acp delta translation (native kinds → core kinds)", () => {
     [{ locations: [{ path: "/workspace/photo.jpg" }] }, "/workspace/photo.jpg"],
     [
       { rawInput: { file_path: "assets/photo.JPEG" } },
-      path.resolve(SESSION_CWD, "assets/photo.JPEG"),
+      resolveAcpToolCallPath("assets/photo.JPEG", { cwd: SESSION_CWD }),
     ],
     [
       { locations: [{ path: "~/animation.gif" }] },
@@ -1883,7 +1885,7 @@ describe("acp delta translation (native kinds → core kinds)", () => {
     ],
     [
       { title: "Read `./assets/preview.webp`" },
-      path.resolve(SESSION_CWD, "assets/preview.webp"),
+      resolveAcpToolCallPath("assets/preview.webp", { cwd: SESSION_CWD }),
     ],
     [{ rawInput: { path: "/workspace/bitmap.bmp" } }, "/workspace/bitmap.bmp"],
   ])(

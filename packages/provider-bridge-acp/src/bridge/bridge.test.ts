@@ -1625,8 +1625,9 @@ describe("acp bridge", () => {
     );
 
     expect(response.result).toBeUndefined();
+    // bb-fork(windows): the terminal command quotes the agent path.
     expect(response.error?.message).toMatch(
-      /^Authentication required.* To sign in, run this in a terminal on the machine that hosts the thread, then try again: \S*node(?:\.exe)? \S*fake-acp-agent\.mjs login --device$/u,
+      /^Authentication required.* To sign in, run this in a terminal on the machine that hosts the thread, then try again: \S*node(?:\.exe)? (?:"[^"]*fake-acp-agent\.mjs"|\S*fake-acp-agent\.mjs) login --device$/u,
     );
     expect(response.error?.data).toMatchObject({
       recovery: { kind: "authRequired", retryable: false },
@@ -2861,8 +2862,9 @@ describe("acp bridge", () => {
       FAKE_ACP_AUTH_METHODS: "agent.login",
       FAKE_ACP_TERMINAL_AUTH_ARGS: "login --device",
     });
+    // bb-fork(windows): the terminal command quotes the agent path.
     expect(terminal.error?.message).toMatch(
-      /To sign in, run this in a terminal on the machine that hosts the thread, then try again: \S*node(?:\.exe)? \S*fake-acp-agent\.mjs login --device$/u,
+      /To sign in, run this in a terminal on the machine that hosts the thread, then try again: \S*node(?:\.exe)? (?:"[^"]*fake-acp-agent\.mjs"|\S*fake-acp-agent\.mjs) login --device$/u,
     );
     expect(terminal.error?.data).toMatchObject({
       recovery: { kind: "authRequired", retryable: false },
