@@ -10,6 +10,11 @@ import {
   type BbPluginApi,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+// bb-fork(bsl-nav): deterministic BSL definition resolution.
+import {
+  bslDefinitionContract,
+  resolveBslDefinitionRequest,
+} from "./lib/bsl-resolution.server.fork.js";
 // bb-fork(file-diff): workspace diff of the open file.
 import {
   diffCommitsResultSchema,
@@ -87,6 +92,8 @@ export const rpcContract = defineRpcContract({
       }),
     ]),
   },
+  // bb-fork(bsl-nav): deterministic cross-file BSL definition lookup.
+  bslDefinition: bslDefinitionContract,
   // bb-fork(file-diff): the file's diff against the workspace Git state.
   diff: {
     input: fileSchema
@@ -119,6 +126,8 @@ function isBundleStale(moduleDir: string, bundleDir: string): boolean {
   const inputs = [
     path.join(moduleDir, "scripts", "stage-assets.mjs"),
     ...readdirSync(entryDir).map((name) => path.join(entryDir, name)),
+    // bb-fork(bsl-nav): the BSL grammar is bundled from lib, outside monaco-bundle.
+    path.join(moduleDir, "lib", "bsl-language.fork.ts"),
     path.join(moduleDir, "package.json"),
   ];
   return inputs.some(
@@ -319,6 +328,13 @@ export default async function plugin(bb: BbPluginApi) {
         ? { outcome: "written" as const, sha256: result.sha256 }
         : { outcome: "conflict" as const, currentSha256: result.currentSha256 };
     },
+
+    // bb-fork(bsl-nav): read only deterministic layout candidates.
+    bslDefinition: (input) =>
+      resolveBslDefinitionRequest(input, {
+        resolveTarget,
+        read: (target) => bb.sdk.files.read(target),
+      }),
 
     // bb-fork(file-diff): only workspace files have Git state to diff against.
     diff: ({ path: filePath, source, selection, includeContents }) =>

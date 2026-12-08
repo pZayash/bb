@@ -94,6 +94,8 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   patch: "plaintext",
   diff: "plaintext",
   log: "plaintext",
+  // bb-fork(bsl-nav): open BSL in Monaco.
+  bsl: "bsl",
 };
 
 const PREVIEW_RENDERED_EXTENSIONS = new Set(["md", "markdown", "html", "htm"]);

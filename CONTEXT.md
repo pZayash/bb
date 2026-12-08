@@ -20,3 +20,32 @@
   доразмеченные строки.
 
 Статус: согласовано.
+
+### Навигация BSL (BSL navigation)
+
+Канон: **навигация BSL**. _Avoid:_ «IDE для 1С», «полноценный language server».
+
+Согласовано 2026-12-22:
+
+- `.bsl` по умолчанию открывается в Monaco editor, не read-only preview.
+- Поиск в файле — стандартный Monaco Ctrl+F по полной текстовой модели.
+- Переход к определению — стандартный Monaco `Go to Definition`: F12,
+  Ctrl+Click, context menu/Peek.
+- MVP использует статический BSL resolver без language server и без
+  глобального workspace index: текущий файл + точные dotted references.
+- Переменные разрешаются к явным определениям: `Перем` и параметры метода.
+  Неявные переменные вне scope MVP; fallback на первое присваивание — только
+  если просто реализуется внутри текущего метода.
+
+Статус: согласовано.
+
+### Статический BSL resolver (static BSL resolver)
+
+Канон: **статический BSL resolver**. _Avoid:_ «псевдо-LSP», «language server lite».
+
+Локальный parser/resolver для навигации по BSL: синтаксис объявлений
+`Процедура/Procedure`, `Функция/Function`, `Перем/Var` и layout-правила
+XML-выгрузки 1С для cross-file dotted references. Не выполняет type checking,
+macro expansion, dynamic dispatch и semantic analysis полного language server.
+
+Статус: согласовано.

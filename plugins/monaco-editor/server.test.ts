@@ -118,4 +118,33 @@ describe("thread storage host routing", () => {
     });
     expect(result).toEqual({ outcome: "written", sha256: "updated" });
   });
+
+  it("resolves a deterministic BSL definition through the RPC contract", async () => {
+    const { harness, read } = await setup();
+    const content = [
+      "Функция РазложитьСтрокуВМассивПодстрок(Знач Строка) Экспорт",
+      "  Возврат Неопределено;",
+      "КонецФункции",
+    ].join("\n");
+    read.mockReturnValue({
+      content,
+      contentEncoding: "utf8",
+      sizeBytes: content.length,
+      sha256: "bsl",
+    });
+    const result = await harness.callRpc("bslDefinition", {
+      source,
+      path: "conf/Catalogs/Номенклатура/Ext/ManagerModule.bsl",
+      qualifiers: ["СтроковыеФункцииКлиентСервер"],
+      name: "РазложитьСтрокуВМассивПодстрок",
+    });
+    expect(result).toEqual({
+      kind: "found",
+      path: "conf/CommonModules/СтроковыеФункцииКлиентСервер/Ext/Module.bsl",
+      line: 1,
+      column: 9,
+      endColumn: 9 + "РазложитьСтрокуВМассивПодстрок".length,
+      content,
+    });
+  });
 });

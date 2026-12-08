@@ -19,8 +19,14 @@ describe("CLAIMED_EXTENSIONS", () => {
         "vue",
         "svelte",
         "properties",
+        "bsl",
       ]),
     );
+  });
+
+  it("opens BSL files in Monaco with the BSL language", () => {
+    expect(languageForPath("conf/CommonModules/Модуль/Ext/Module.bsl")).toBe("bsl");
+    expect(languageForPath("conf/CommonModules/Модуль/Ext/Module.BSL")).toBe("bsl");
   });
 
   it("still highlights Markdown opened from the file tree", () => {

@@ -11,6 +11,7 @@ import {
   experimental_Diff,
   experimental_useCodeTheme,
   Markdown,
+  useBbNavigate,
   useRpc,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
@@ -24,6 +25,8 @@ import {
   setOverflowWidgetsTheme,
 } from "./lib/monaco-loader.js";
 import { applyCodeTheme, editorBackground } from "./lib/monaco-theme.js";
+// bb-fork(bsl-nav): static definitions and deterministic cross-file jumps.
+import { attachBslNavigationForEditor } from "./lib/bsl-monaco.fork.js";
 import { cn } from "@/lib/utils";
 import { FileToolbar, type SaveIndicator } from "./components/FileToolbar.js";
 import { FileTreePanel } from "./components/FileTreePanel.js";
@@ -109,6 +112,7 @@ function MonacoFileOpener({
   experimental_lineRange,
 }: PluginFileOpenerProps) {
   const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
   const codeTheme = experimental_useCodeTheme();
   const codeThemeRef = useRef(codeTheme);
   codeThemeRef.current = codeTheme;
@@ -401,6 +405,7 @@ function MonacoFileOpener({
 
   useEffect(() => {
     let disposed = false;
+    let bslNavigation: ReturnType<typeof attachBslNavigationForEditor> = null;
     setStatus({ kind: "loading" });
     setFileIdentity(null);
     setIsRefreshing(false);
@@ -461,6 +466,17 @@ function MonacoFileOpener({
         };
         markEditorActive(active);
         editor.onDidFocusEditorWidget(() => markEditorActive(active));
+        // bb-fork(bsl-nav): register providers only for BSL models.
+        bslNavigation = attachBslNavigationForEditor({
+          monaco,
+          editor,
+          path: activePath,
+          source,
+          navigate,
+          language: languageForPath(activePath),
+          resolveCrossFile: (request) => rpc.call("bslDefinition", request),
+          isActive: () => editorRef.current === editor,
+        });
         setStatus({ kind: "ready" });
 
         editor.onDidChangeModelContent(() => {
@@ -503,12 +519,13 @@ function MonacoFileOpener({
       const editor = editorRef.current;
       editorRef.current = null;
       if (editor === null) return;
+      bslNavigation?.dispose();
       forgetEditor(editor);
       const model = editor.getModel();
       editor.dispose();
       if (model !== null && !model.isDisposed()) model.dispose();
     };
-  }, [activePath, rpc, setSaveState, source]);
+  }, [activePath, navigate, rpc, setSaveState, source]);
 
   useEffect(() => {
     navigationRef.current = { path, lineRange: experimental_lineRange };
