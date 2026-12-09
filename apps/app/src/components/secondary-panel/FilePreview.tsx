@@ -37,6 +37,11 @@ import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider"
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing.js";
 import { MarkdownPreview } from "@/components/ui/markdown-preview.js";
+// bb-fork(markdown-tasks): writable markdown checklist previews.
+import {
+  useMarkdownFileTaskToggle,
+  type MarkdownFileWriteTarget,
+} from "./markdown-file-write.fork";
 import { ImageLightbox } from "@/components/ui/image-lightbox.js";
 import {
   Tooltip,
@@ -49,7 +54,11 @@ import { formatByteSize } from "@bb/shared-ui/lib/format-byte-size";
 import { saveFile } from "@/lib/save-file";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import { FilePreviewForkHeaderAction } from "./FilePreviewForkHeader.fork"; // bb-fork(file-diff): the export-menu header action.
-import { useFilePreviewForkState, type FilePreviewDiffSlot, type FilePreviewForkState } from "./useFilePreviewForkState.fork"; // bb-fork(file-diff): the diff-slot seam state.
+import {
+  useFilePreviewForkState,
+  type FilePreviewDiffSlot,
+  type FilePreviewForkState,
+} from "./useFilePreviewForkState.fork"; // bb-fork(file-diff): the diff-slot seam state.
 import type {
   FilePreviewLineRange,
   UnsupportedFilePreviewReason,
@@ -132,6 +141,7 @@ interface FilePreviewProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   markdownLinkRouting?: MarkdownLinkRouting;
+  markdownFileWriteTarget?: MarkdownFileWriteTarget | null; // bb-fork(markdown-tasks): direct host-file target.
   statusLabel?: string | null;
   // bb-fork(file-diff): optional diff surface shown in place of the file body.
   fileDiff?: FilePreviewDiffSlot | null;
@@ -146,6 +156,8 @@ interface FilePreviewBodyProps {
   lineOverflowMode: CodeOverflowMode;
   viewMode: FilePreviewViewMode;
   markdownLinkRouting?: MarkdownLinkRouting;
+  markdownFileWriteTarget?: MarkdownFileWriteTarget | null; // bb-fork(markdown-tasks): direct host-file target.
+  onRefresh?: () => void;
   onSelectionAddToChat?: (text: string) => void;
 }
 
@@ -185,6 +197,8 @@ interface FilePreviewLineWrapButtonProps {
 
 interface MarkdownFilePreviewProps {
   file: FilePreviewFile;
+  markdownFileWriteTarget?: MarkdownFileWriteTarget | null; // bb-fork(markdown-tasks): direct host-file target.
+  onRefresh?: () => void;
   onSelectionAddToChat?: (text: string) => void;
   markdownLinkRouting?: MarkdownLinkRouting;
 }
@@ -473,15 +487,22 @@ export function FilePreview({
   onRefresh,
   isRefreshing = false,
   markdownLinkRouting,
+  markdownFileWriteTarget = null, // bb-fork(markdown-tasks): absent means read-only preview.
   statusLabel = null,
   fileDiff = null, // bb-fork(file-diff): the diff slot prop.
 }: FilePreviewProps) {
   // bb-fork(file-diff): every fork touchpoint funnels through this hook.
-  const fork = useFilePreviewForkState({ exportBaseHref, slot: fileDiff, state });
+  const fork = useFilePreviewForkState({
+    exportBaseHref,
+    slot: fileDiff,
+    state,
+  });
   const iframeTarget =
-    state.kind === "html" ? state.iframe
-    : state.kind === "iframe" ? state // bb-fork(file-diff): bare iframe previews.
-    : null;
+    state.kind === "html"
+      ? state.iframe
+      : state.kind === "iframe"
+        ? state // bb-fork(file-diff): bare iframe previews.
+        : null;
   const iframeKey = JSON.stringify([
     state.kind,
     iframeTarget?.url,
@@ -637,6 +658,8 @@ export function FilePreview({
           lineOverflowMode={lineOverflowMode}
           viewMode={bodyViewMode}
           markdownLinkRouting={markdownLinkRouting}
+          markdownFileWriteTarget={markdownFileWriteTarget}
+          onRefresh={onRefresh}
           onSelectionAddToChat={onSelectionAddToChat}
         />
       )}
@@ -651,6 +674,8 @@ function FilePreviewBody({
   lineOverflowMode,
   viewMode,
   markdownLinkRouting,
+  markdownFileWriteTarget,
+  onRefresh,
   onSelectionAddToChat,
 }: FilePreviewBodyProps) {
   if (state.kind === "loading") {
@@ -673,7 +698,8 @@ function FilePreviewBody({
   if (state.kind === "unsupported") {
     return <UnsupportedFilePreview file={state.file} />;
   }
-  if (state.kind === "iframe") { // bb-fork(file-diff): bare iframe previews.
+  if (state.kind === "iframe") {
+    // bb-fork(file-diff): bare iframe previews.
     return iframePreview;
   }
   if (state.kind === "image") {
@@ -705,7 +731,9 @@ function FilePreviewBody({
     return (
       <MarkdownFilePreview
         file={state.file}
+        markdownFileWriteTarget={markdownFileWriteTarget}
         markdownLinkRouting={markdownLinkRouting}
+        onRefresh={onRefresh}
         onSelectionAddToChat={onSelectionAddToChat}
       />
     );
@@ -876,7 +904,10 @@ function FilePreviewHeader({
             </>
           ) : null}
           {fork.exportTarget === null ? null : ( // bb-fork(file-diff): export menu.
-            <FilePreviewForkHeaderAction className={FILE_PREVIEW_HEADER_ICON_BUTTON_CLASS} target={fork.exportTarget} />
+            <FilePreviewForkHeaderAction
+              className={FILE_PREVIEW_HEADER_ICON_BUTTON_CLASS}
+              target={fork.exportTarget}
+            />
           )}
         </TooltipProvider>
       </div>
@@ -1083,10 +1114,18 @@ function HtmlFilePreviewBody({
 
 function MarkdownFilePreview({
   file,
+  markdownFileWriteTarget = null,
+  onRefresh,
   onSelectionAddToChat,
   markdownLinkRouting,
 }: MarkdownFilePreviewProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  // bb-fork(markdown-tasks): write through the host API, then refresh this preview query.
+  const onTaskToggle = useMarkdownFileTaskToggle({
+    content: file.contents,
+    onWritten: onRefresh,
+    target: markdownFileWriteTarget,
+  });
   const scrollPosition = useContext(FilePreviewScrollPositionContext);
   useLayoutEffect(() => {
     const container = contentRef.current?.closest<HTMLElement>(
@@ -1110,6 +1149,7 @@ function MarkdownFilePreview({
           allowHtml
           content={file.contents}
           linkRouting={markdownLinkRouting}
+          onTaskToggle={onTaskToggle}
         />
       </div>
     </SecondaryPanelSelectionActions>

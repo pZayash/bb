@@ -144,6 +144,14 @@ import {
   RawThreadMentionBatchProvider,
   useRawThreadMentionResources,
 } from "@/components/thread/ThreadTitleMentions.js";
+// bb-fork(markdown-tasks): interactive checklist rendering and source mapping.
+import {
+  addMarkdownTaskToggleComponent,
+  useMarkdownTaskToggleRender,
+  withMarkdownTaskToggleRehypePlugins,
+  type MarkdownTaskToggleHandler,
+  type MarkdownTaskToggleRender,
+} from "./markdown-task-toggle.fork";
 
 interface MarkdownPreviewProps {
   allowHtml?: boolean;
@@ -158,6 +166,7 @@ interface MarkdownPreviewProps {
   promptMentions?: MarkdownPromptMentions;
   messageDirectives?: MarkdownMessageDirectives;
   urlTransform?: UrlTransform;
+  onTaskToggle?: MarkdownTaskToggleHandler; // bb-fork(markdown-tasks): writable file previews supply the persistence callback.
 }
 
 type MarkdownImagePolicy = "alt-text" | "render";
@@ -183,6 +192,7 @@ interface BuildMarkdownComponentsArgs {
   hasThreadMentions: boolean;
   hasPromptMentions: boolean;
   hasMessageDirectives: boolean;
+  taskToggle: MarkdownTaskToggleRender | null; // bb-fork(markdown-tasks): interactive checkbox renderer.
 }
 
 interface MarkdownRenderOptions {
@@ -330,11 +340,14 @@ const MARKDOWN_PLAIN_REHYPE_PLUGINS: MarkdownRehypePlugins = [];
 
 function resolveRehypePlugins({
   rehypeKatex,
+  taskToggle,
 }: {
   rehypeKatex: RehypeKatex | null;
+  taskToggle: boolean; // bb-fork(markdown-tasks): annotate generated checkbox inputs.
 }): MarkdownRehypePlugins {
-  const base = MARKDOWN_PLAIN_REHYPE_PLUGINS;
-  return rehypeKatex === null ? base : [...base, rehypeKatex];
+  const base =
+    rehypeKatex === null ? MARKDOWN_PLAIN_REHYPE_PLUGINS : [rehypeKatex];
+  return withMarkdownTaskToggleRehypePlugins(base, taskToggle);
 }
 
 const markdownRemarkPluginLists = new Map<string, MarkdownRemarkPlugins>();
@@ -523,6 +536,7 @@ const areMarkdownPreviewPropsEqual: MarkdownPreviewPropsEqual = (
   (previous.imagePolicy ?? "render") === (next.imagePolicy ?? "render") &&
   (previous.incrementalBlocks ?? false) === (next.incrementalBlocks ?? false) &&
   previous.urlTransform === next.urlTransform &&
+  previous.onTaskToggle === next.onTaskToggle && // bb-fork(markdown-tasks): callback identity is render input.
   (previous.tableLayout ?? "breakout") === (next.tableLayout ?? "breakout") &&
   areMarkdownThreadMentionsEqual({
     next: next.threadMentions,
@@ -1556,6 +1570,7 @@ function buildMarkdownComponents({
   hasThreadMentions,
   hasPromptMentions,
   hasMessageDirectives,
+  taskToggle,
 }: BuildMarkdownComponentsArgs): Components {
   const components: Components = {
     a: MarkdownLink,
@@ -1593,6 +1608,8 @@ function buildMarkdownComponents({
   if (hasMessageDirectives) {
     components["bb-message-directive"] = MessageDirectiveElement;
   }
+
+  addMarkdownTaskToggleComponent(components, taskToggle); // bb-fork(markdown-tasks): writable previews replace GFM's disabled inputs.
 
   return components;
 }
@@ -1848,6 +1865,7 @@ function MarkdownPreviewComponent({
   promptMentions,
   messageDirectives,
   urlTransform,
+  onTaskToggle, // bb-fork(markdown-tasks): persistence callback.
 }: MarkdownPreviewProps) {
   const preferredTheme = usePreferredTheme();
   const [rewriteLocalhostLinks] = useRewriteLocalhostLinksPreference();
@@ -1924,6 +1942,8 @@ function MarkdownPreviewComponent({
   const headingAnchors = linkRouting?.headingAnchors === true;
   const hasThreadMentions = threadMentions !== undefined;
   const hasPromptMentions = resolvedPromptMentions !== undefined;
+  // bb-fork(markdown-tasks): rendered body supplies checklist ordering; persistence resolves the ordinal in the original file.
+  const taskToggle = useMarkdownTaskToggleRender(body, onTaskToggle);
   const markdownComponents = useMemo(
     () =>
       buildMarkdownComponents({
@@ -1931,8 +1951,15 @@ function MarkdownPreviewComponent({
         hasThreadMentions,
         hasPromptMentions,
         hasMessageDirectives,
+        taskToggle,
       }),
-    [tableLayout, hasThreadMentions, hasPromptMentions, hasMessageDirectives],
+    [
+      tableLayout,
+      hasThreadMentions,
+      hasPromptMentions,
+      hasMessageDirectives,
+      taskToggle,
+    ],
   );
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
@@ -1996,8 +2023,12 @@ function MarkdownPreviewComponent({
 
   const rehypeKatex = useRehypeKatex(markdownMayContainMath(body));
   const rehypePlugins = useMemo(
-    () => resolveRehypePlugins({ rehypeKatex }),
-    [rehypeKatex],
+    () =>
+      resolveRehypePlugins({
+        rehypeKatex,
+        taskToggle: taskToggle !== null, // bb-fork(markdown-tasks): annotate inputs before component rendering.
+      }),
+    [rehypeKatex, taskToggle],
   );
 
   const markdownPieceRenderConfig = useMemo(

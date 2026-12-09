@@ -10,9 +10,22 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilePreview } from "./FilePreview";
 import { SecondaryPanelFilePreview } from "./ThreadStorageFilePreview";
+import { sdk } from "@/lib/sdk";
 
-// bb-fork(document-export): coverage for the fork-owned export menu and the
-// inline HTML fallback kept out of the upstream FilePreview.test.tsx.
+vi.mock("@/lib/sdk", () => ({
+  BbHttpError: class BbHttpError extends Error {},
+  sdk: {
+    files: {
+      read: vi.fn(),
+      write: vi.fn(),
+    },
+  },
+}));
+
+const fileRead = vi.mocked(sdk.files.read);
+const fileWrite = vi.mocked(sdk.files.write);
+
+// bb-fork(document-export): coverage for the fork-owned export menu and inline HTML fallback.
 describe("FilePreview export menu", () => {
   afterEach(() => {
     cleanup();
@@ -185,5 +198,120 @@ describe("SecondaryPanelFilePreview HTML fallback", () => {
     const iframe = screen.getByTitle("docs/demo.HTM") as HTMLIFrameElement;
     expect(iframe.getAttribute("srcdoc")).toBe("<h1>Inline</h1>");
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+});
+
+describe("FilePreview markdown task toggles", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("writes the clicked checklist item back to its host file", async () => {
+    const contents = [
+      "---",
+      "title: Operator checklist",
+      "---",
+      "# Audit",
+      "",
+      "- [ ] first",
+      "  - [ ] second",
+      "- [ ] third",
+      "",
+    ].join("\n");
+    fileRead.mockResolvedValue({
+      content: `\ufeff${contents}`,
+      contentEncoding: "utf8",
+      path: "/workspace/specs/operator-checklist.md",
+      sha256: "a".repeat(64),
+      sizeBytes: contents.length,
+    });
+    fileWrite.mockResolvedValue({
+      outcome: "written",
+      sha256: "b".repeat(64),
+      sizeBytes: contents.length,
+    });
+    const onRefresh = vi.fn();
+
+    render(
+      <FilePreview
+        path="specs/operator-checklist.md"
+        markdownFileWriteTarget={{
+          hostId: "host_1",
+          path: "/workspace/specs/operator-checklist.md",
+          rootPath: "/workspace",
+        }}
+        onRefresh={onRefresh}
+        state={{
+          kind: "ready",
+          file: { name: "operator-checklist.md", contents },
+          lineRange: null,
+          textPreviewKind: "markdown",
+        }}
+      />,
+    );
+
+    const checkboxes = await screen.findAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(3);
+    expect((checkboxes[0] as HTMLInputElement).disabled).toBe(false);
+    fireEvent.click(checkboxes[1]!);
+
+    const expectedContents = `\ufeff${contents.replace(
+      "  - [ ] second",
+      "  - [x] second",
+    )}`;
+    await waitFor(() => {
+      expect(fileWrite).toHaveBeenCalledExactlyOnceWith({
+        hostId: "host_1",
+        path: "/workspace/specs/operator-checklist.md",
+        rootPath: "/workspace",
+        content: expectedContents,
+        contentEncoding: "utf8",
+        createParents: false,
+        expectedSha256: "a".repeat(64),
+      });
+    });
+    expect(fileRead).toHaveBeenCalledExactlyOnceWith({
+      hostId: "host_1",
+      path: "/workspace/specs/operator-checklist.md",
+      rootPath: "/workspace",
+    });
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not write when the file changed after previewing", async () => {
+    const previewContents = "- [ ] first\n";
+    fileRead.mockResolvedValue({
+      content: "- [ ] first\n- [ ] added on disk\n",
+      contentEncoding: "utf8",
+      path: "/workspace/checklist.md",
+      sha256: "c".repeat(64),
+      sizeBytes: 42,
+    });
+    const onRefresh = vi.fn();
+
+    render(
+      <FilePreview
+        path="checklist.md"
+        markdownFileWriteTarget={{
+          hostId: "host_1",
+          path: "/workspace/checklist.md",
+        }}
+        onRefresh={onRefresh}
+        state={{
+          kind: "ready",
+          file: { name: "checklist.md", contents: previewContents },
+          lineRange: null,
+          textPreviewKind: "markdown",
+        }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("checkbox"));
+
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledOnce();
+    });
+    expect(fileWrite).not.toHaveBeenCalled();
   });
 });

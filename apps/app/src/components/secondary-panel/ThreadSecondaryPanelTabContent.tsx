@@ -38,6 +38,7 @@ import {
   isAbsoluteFilePathWithinRoot,
 } from "@bb/shared-ui/lib/absolute-file-path";
 import { buildHostFileContentUrl } from "@/lib/file-content-urls";
+import { useMarkdownFileWriteTarget } from "./markdown-file-write.fork"; // bb-fork(markdown-tasks): resolve writable checklist targets.
 
 interface WorkspaceFilePreviewTabContentProps {
   activePath: string;
@@ -160,12 +161,19 @@ export function WorkspaceFilePreviewTabContent({
     source,
     threadId,
   ]);
+  // bb-fork(markdown-tasks): only the working tree is writable; git refs stay read-only.
+  const markdownFileWriteTarget = useMarkdownFileWriteTarget(
+    source?.kind === "working-tree" ? environmentHostId : null,
+    activePath,
+    environmentRootPath,
+  );
 
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(workspaceFilePreviewQuery)}
       activePath={activePath}
       copyPath={copyPath}
+      markdownFileWriteTarget={markdownFileWriteTarget}
       htmlPreviewUrl={
         environmentId && source?.kind === "working-tree"
           ? buildEnvironmentFileContentUrl(environmentId, source, activePath)
@@ -216,12 +224,19 @@ export function ProjectFilePreviewTabContent({
       }),
     [activePath, environmentId, hostId, projectId, rootPath, threadId],
   );
+  // bb-fork(markdown-tasks): project files write through their owning host.
+  const markdownFileWriteTarget = useMarkdownFileWriteTarget(
+    hostId,
+    activePath,
+    rootPath,
+  );
 
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(projectFilePreviewQuery)}
       activePath={activePath}
       copyPath={copyPath}
+      markdownFileWriteTarget={markdownFileWriteTarget}
       htmlPreviewUrl={buildProjectFileContentUrl(projectId, activePath, {
         environmentId,
         hostId,
@@ -280,12 +295,19 @@ export function HostFilePreviewTabContent({
       openLink,
     });
   }, [activePath, environmentHostId, openLink, threadId, workspaceRootPath]);
+  // bb-fork(markdown-tasks): host previews already address absolute files.
+  const markdownFileWriteTarget = useMarkdownFileWriteTarget(
+    environmentHostId,
+    activePath,
+    null,
+  );
 
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(hostFilePreviewQuery)}
       activePath={activePath}
       copyPath={copyPath}
+      markdownFileWriteTarget={markdownFileWriteTarget}
       htmlPreviewUrl={buildThreadHostFileContentUrl(threadId, activePath)}
       lineRange={lineRange}
       markdownLinkRouting={markdownLinkRouting}
@@ -327,11 +349,18 @@ export function HostScopedFilePreviewTabContent({
       }),
     [activePath, hostId, openLink],
   );
+  // bb-fork(markdown-tasks): host-scoped previews write the opened absolute path.
+  const markdownFileWriteTarget = useMarkdownFileWriteTarget(
+    hostId,
+    activePath,
+    null,
+  );
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(hostFilePreviewQuery)}
       activePath={activePath}
       copyPath={activePath}
+      markdownFileWriteTarget={markdownFileWriteTarget}
       htmlPreviewUrl={hostFilePreviewQuery.data?.url ?? null}
       lineRange={lineRange}
       markdownLinkRouting={markdownLinkRouting}
@@ -380,12 +409,19 @@ export function ThreadStorageFilePreviewTabContent({
       }),
     [activePath, openLink, storageHostId, storageRootPath, threadId],
   );
+  // bb-fork(markdown-tasks): thread storage is a host-backed writable root.
+  const markdownFileWriteTarget = useMarkdownFileWriteTarget(
+    storageHostId,
+    activePath,
+    storageRootPath,
+  );
 
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(threadStorageFilePreviewQuery)}
       activePath={activePath}
       copyPath={copyPath}
+      markdownFileWriteTarget={markdownFileWriteTarget}
       htmlPreviewUrl={buildThreadStorageRawContentUrl(threadId, activePath)}
       lineRange={lineRange}
       markdownLinkRouting={markdownLinkRouting}

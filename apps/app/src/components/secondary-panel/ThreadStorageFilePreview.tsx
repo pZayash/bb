@@ -11,6 +11,7 @@ import { hashSourceContents } from "@/components/code/source-code-budget";
 import { useRequestPierreWorkerPool } from "@/lib/pierre-worker-pool-gate";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing.js";
 import { resolveExportBaseHref } from "@/lib/document-export";
+import type { MarkdownFileWriteTarget } from "./markdown-file-write.fork"; // bb-fork(markdown-tasks): writable checklist target.
 import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
 import { extractErrorMessage } from "@bb/core-ui";
 import type {
@@ -37,6 +38,7 @@ interface SecondaryPanelFilePreviewProps {
   isRefreshing?: boolean;
   lineRange?: FilePreviewLineRange | null;
   markdownLinkRouting?: MarkdownLinkRouting;
+  markdownFileWriteTarget?: MarkdownFileWriteTarget | null; // bb-fork(markdown-tasks): writable checklist target.
   onSelectionAddToChat?: (text: string) => void;
   onOpenInEditor?: (path: string) => void;
   onRefresh?: () => void;
@@ -206,6 +208,7 @@ export function SecondaryPanelFilePreview({
   isRefreshing = false,
   lineRange = null,
   markdownLinkRouting,
+  markdownFileWriteTarget = null,
   onSelectionAddToChat,
   onOpenInEditor,
   onRefresh,
@@ -253,6 +256,9 @@ export function SecondaryPanelFilePreview({
       isRefreshing={isRefreshing}
       markdownLinkRouting={
         state.kind === "ready" ? markdownLinkRouting : undefined
+      }
+      markdownFileWriteTarget={
+        state.kind === "ready" ? markdownFileWriteTarget : null
       }
       statusLabel={statusLabel}
       state={state}
